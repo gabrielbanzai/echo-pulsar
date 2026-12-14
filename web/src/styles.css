@@ -86,6 +86,10 @@
   }
 }
 
+[hidden] {
+  display: none !important;
+}
+
 /* Sonar ping: a freshly captured webhook rings out from its status dot. */
 .ping {
   position: relative;

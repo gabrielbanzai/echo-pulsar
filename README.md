@@ -68,7 +68,8 @@ npx pnpm@12 build
 node dist/cli.js
 ```
 
-Open **http://localhost:4040** and click **Send test event** (the **Guide** button walks you through it).
+Open **http://localhost:4040** and follow the **Guide** button: it shows your webhook address and how
+to send the first one.
 
 ### With npx
 
@@ -181,23 +182,46 @@ not local. Do **not** enable options that rewrite the Host header, such as ngrok
 | **Signature tab**     | See why a signature passed or failed, or test another secret for one event              |
 | **Replay tab**       | Change method, URL, headers and body; re-sign; send; **Restore original** undoes edits    |
 | **Diff**           | Compare status, latency and body with the previous replay of the same event             |
-| **Signature settings** | Pick the preset, the generic header name and the secret                               |
-| **Send test event** | Create a sample signed webhook                                                         |
+| **Configure receiving** | Authentication, signature, accepted methods and the answer the sender gets           |
 | **Delete / Clear all** | Remove one event, or the whole history                                              |
 | **Guide**          | Step-by-step walkthrough inside the app, in English or Portuguese                       |
 
 Untouched fields are replayed exactly as received. Connection headers such as `Host` and
 `Content-Length` are recalculated, and redirects are reported instead of followed.
 
+## Simulate how you receive
+
+**Configure receiving** turns your address into a simulator of the system that will get the webhooks:
+
+| What               | Options                                                                              |
+| ------------------ | ------------------------------------------------------------------------------------ |
+| Authentication     | None, Basic (user and password), Bearer token, API key in a header or in the URL     |
+| Signature          | Preset, header and secret; optionally refuse requests that do not pass               |
+| Accepted methods   | Any combination; the others get `405`                                                |
+| Answer             | Status code, body (JSON, text or XML) and a delay, to see how the sender retries     |
+
+Refused requests are still listed, with the reason. Passwords and secrets are kept in memory only, so
+this configuration is lost when the server restarts. Answers are always sent with
+`Content-Security-Policy: default-src 'none'; sandbox`, so they can never run as a page.
+
 ## Signature verification
 
 Verification always runs over the raw bytes, never over re-serialized JSON.
 
-| Preset   | Header                              | Expected value                                           |
-| -------- | ----------------------------------- | -------------------------------------------------------- |
-| Generic  | `X-Signature` (configurable)        | HMAC-SHA256 of the body, hex, base64 or `sha256=<hex>`   |
-| GitHub   | `X-Hub-Signature-256`               | `sha256=<hex>`                                           |
-| Stripe   | `Stripe-Signature`                  | `t=<unix>,v1=<hex>` over `<t>.<body>`, 5 minute tolerance |
+**Any webhook can be received**, signed or not. These are the signatures EchoPulsar can also check:
+
+| Preset            | Header                                   | Expected value                                               |
+| ----------------- | ---------------------------------------- | ------------------------------------------------------------ |
+| Generic HMAC      | `X-Signature` (configurable) and others  | SHA-1, SHA-256 or SHA-512 of the body, hex or base64         |
+| GitHub, Meta      | `X-Hub-Signature-256`                    | `sha256=<hex>`                                               |
+| Stripe            | `Stripe-Signature`                       | `t=<unix>,v1=<hex>` over `<t>.<body>`                        |
+| Slack             | `X-Slack-Signature`                      | `v0=<hex>` over `v0:<t>:<body>`                              |
+| Shopify           | `X-Shopify-Hmac-Sha256`                  | base64 HMAC-SHA256 of the body                               |
+| Standard Webhooks | `webhook-signature` / `svix-signature`   | `v1,<base64>` over `<id>.<t>.<body>`                         |
+| Token             | `X-Gitlab-Token`, `asaas-access-token`…  | The secret itself                                            |
+
+Signed timestamps have a 5 minute tolerance. EchoPulsar also answers the registration checks of
+Meta (`hub.challenge`) and Slack (`url_verification`), so its address can be registered with them.
 
 With `--provider auto` (default) the preset is picked from the request headers.
 
@@ -213,7 +237,7 @@ history and process lists.
 | `--host <address>`          | `127.0.0.1`                     | Interface to bind                            |
 | `-t, --target <url>`        | `http://localhost:3000/webhook` | Default replay destination                   |
 | `-s, --secret <value>`      | `ECHO_PULSAR_SECRET`            | Signing secret                               |
-| `--provider <name>`         | `auto`                          | `auto`, `generic`, `github` or `stripe`      |
+| `--provider <name>`         | `auto`                          | `auto`, `generic`, `github`, `stripe`, `slack`, `shopify`, `standard`, `token`      |
 | `--signature-header <name>` | `x-signature`                   | Header of the generic preset                 |
 | `--data-dir <path>`         | `.echo-pulsar`                  | Where the history is stored                  |
 | `--no-persist`              |                                 | Keep the history in memory only              |
@@ -235,7 +259,7 @@ node dist/cli.js --demo --host 0.0.0.0 --port 8080
 On a hosting service, use `npx pnpm@12 install && npx pnpm@12 build` as the build command and
 `node dist/cli.js --demo --host 0.0.0.0` as the start command (the `PORT` variable is respected).
 
-Try it locally at **http://localhost:8080**: click **Send test event**, open it and press **Replay now**.
+Try it locally at **http://localhost:8080**: the dashboard shows your personal webhook address.
 
 ### Docker and Dokploy
 
@@ -256,6 +280,7 @@ In demo mode:
   This also avoids the browser's mixed content and private network restrictions on `localhost`.
 - The demo target answers `401` to a bad signature, `422` to invalid JSON, and any status you ask for
   with `{"simulate": {"status": 503}}` (tick re-sign after editing).
+- Each visitor configures only their own address. Delays are limited to 10 seconds.
 - **Every visitor is isolated.** The browser gets a secret `HttpOnly` cookie and a personal webhook
   address (`/hook/s/<id>/…`) derived from it by a one-way hash: the address can send, never read.
 - Each visitor keeps their last 50 events (1000 across the instance) in memory, bodies are limited to
@@ -289,9 +314,9 @@ EchoPulsar is a development tool and has **no user accounts**.
 | `POST`   | `/api/events/:id/verify`  | Verify with a given preset or secret       |
 | `POST`   | `/api/events/:id/replay`  | Replay, optionally edited and re-signed    |
 | `GET`    | `/api/stream`             | Server-Sent Events                         |
-| `GET`    | `/api/settings`           | Current settings (never the secret)        |
-| `PUT`    | `/api/settings`           | Change preset, header or secret            |
-| `POST`   | `/api/sample`             | Create a test event                        |
+| `GET`    | `/api/settings`           | Current configuration (never the secrets)  |
+| `PUT`    | `/api/receiver`           | Change how the address receives            |
+| `DELETE` | `/api/receiver`           | Back to the defaults                       |
 
 ## Troubleshooting
 

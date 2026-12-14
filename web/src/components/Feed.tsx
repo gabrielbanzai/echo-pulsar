@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { EventSummary, SignatureStatus } from '../../../shared/types';
-import { formatSize, methodTone, signatureTone, statusTone, timeAgo } from '../format';
+import { formatSize, methodTone, shortPath, signatureTone, statusTone, timeAgo } from '../format';
 import { useI18n } from '../i18n';
 import { Icon } from './ui';
 
@@ -111,14 +111,15 @@ export function Feed({ events, fresh, selected, now, search, onSearch, onSelect,
                   <span className={`bg-inset rounded-md px-2 py-0.5 font-mono text-xs font-bold ${methodTone(event.method)}`}>
                     {event.method}
                   </span>
-                  <span className="min-w-0 flex-1 truncate font-semibold">{event.label ?? event.path}</span>
+                  <span className="min-w-0 flex-1 truncate font-semibold">{event.label ?? shortPath(event.path)}</span>
+                  {event.rejected && <span className="chip text-fail !border-fail !py-0">{t.refused}</span>}
                   {event.lastStatus !== null && (
                     <span className={`font-mono text-sm font-bold ${statusTone(event.lastStatus)}`}>
                       {event.lastStatus || 'ERR'}
                     </span>
                   )}
                 </span>
-                <span className="text-muted mt-2 block truncate font-mono text-xs">{event.path}</span>
+                <span className="text-muted mt-2 block truncate font-mono text-xs">{shortPath(event.path)}</span>
                 <span className="mt-2 flex items-center gap-2 text-xs">
                   <span className={`h-2 w-2 rounded-full bg-current ${signatureTone[event.signature]} ${fresh.has(event.id) ? 'ping' : ''}`} />
                   <span className={signatureTone[event.signature]}>{t.signature[event.signature]}</span>

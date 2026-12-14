@@ -1,9 +1,10 @@
 import { useEffect, useState, type KeyboardEvent } from 'react';
 import { prettyBody } from '../../../shared/diff';
-import type { EventDetail, Pair, SettingsView, VerifyResult } from '../../../shared/types';
+import type { EventDetail, Pair, ProviderSetting, SettingsView, VerifyResult } from '../../../shared/types';
 import { api } from '../api';
-import { formatDateTime, formatSize, methodTone, signatureTone, statusTone, timeAgo } from '../format';
+import { formatDateTime, formatSize, methodTone, shortPath, signatureTone, statusTone, timeAgo } from '../format';
 import { useI18n } from '../i18n';
+import { PRESETS } from '../presets';
 import { HmacSeal } from './HmacSeal';
 import { JsonTree } from './JsonTree';
 import { ReplayPanel } from './ReplayPanel';
@@ -114,6 +115,7 @@ function Headers({ event }: { event: EventDetail }) {
 function Signature({ event, result }: { event: EventDetail; result: VerifyResult }) {
   const { t } = useI18n();
   const [secret, setSecret] = useState('');
+  const [preset, setPreset] = useState<ProviderSetting>('auto');
   const [tested, setTested] = useState<VerifyResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const shown = tested ?? result;
@@ -123,7 +125,7 @@ function Signature({ event, result }: { event: EventDetail; result: VerifyResult
 
   async function verify() {
     try {
-      setTested(await api.verify(event.id, { secret }));
+      setTested(await api.verify(event.id, { secret, provider: preset }));
       setError(null);
     } catch (failure) {
       setError((failure as Error).message);
@@ -155,9 +157,23 @@ function Signature({ event, result }: { event: EventDetail; result: VerifyResult
         }}
       >
         <span className="eyebrow mb-1 block">{t.testSecret}</span>
-        <div className="flex max-w-xl gap-2">
+        <div className="flex max-w-2xl flex-wrap gap-2">
+          <select
+            className="field !w-60"
+            aria-label={t.preset}
+            value={preset}
+            onChange={(e) => setPreset(e.target.value as ProviderSetting)}
+          >
+            <option value="auto">{t.auto}</option>
+            <option value="generic">{t.generic}</option>
+            {PRESETS.map(([value, name]) => (
+              <option key={value} value={value}>
+                {name}
+              </option>
+            ))}
+          </select>
           <input
-            className="field"
+            className="field !w-auto min-w-48 flex-1"
             type="password"
             autoComplete="off"
             aria-label={t.testSecret}
@@ -216,12 +232,21 @@ export function EventView({ event, settings, now, tab, onTab, onDelete }: Props)
         <span className={`bg-inset border-line rounded-lg border px-3 py-1.5 font-mono text-sm font-bold ${methodTone(event.method)}`}>
           {event.method}
         </span>
-        <h2 className="min-w-0 flex-1 font-mono text-xl font-semibold break-all">{event.path}</h2>
+        <h2 className="min-w-0 flex-1 font-mono text-xl font-semibold break-all">{shortPath(event.path)}</h2>
         <button type="button" className="btn-danger" aria-label={t.delete} title={t.delete} onClick={onDelete}>
           <Icon name="trash" />
           <span className="hidden sm:inline">{t.delete}</span>
         </button>
       </header>
+
+      {event.answer?.rejected && (
+        <p role="status" className="border-fail bg-surface text-fail rounded-xl border p-4 leading-6">
+          <strong>
+            {t.refused} ({event.answer.status}).
+          </strong>{' '}
+          {t.refusedBecause[event.answer.rejected]}
+        </p>
+      )}
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Stat label={t.tabSignature}>

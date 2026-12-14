@@ -1,5 +1,6 @@
 import { parseArgs } from 'node:util';
 import type { AppConfig } from '../../server/src/config.js';
+import { PROVIDER_SETTINGS } from '../../server/src/rules.js';
 import type { ProviderSetting } from '../../shared/types.js';
 
 export const HELP = `EchoPulsar - capture, inspect, verify and replay webhooks locally.
@@ -12,7 +13,8 @@ Options
       --host <address>      Interface to bind (default 127.0.0.1)
   -t, --target <url>        Default replay destination (default http://localhost:3000/webhook)
   -s, --secret <value>      Signing secret; prefer env ECHO_PULSAR_SECRET
-      --provider <name>     auto | generic | github | stripe (default auto)
+      --provider <name>     auto | generic | github | stripe | slack | shopify |
+                            standard | token (default auto)
       --signature-header <name>
                             Header used by the generic provider (default x-signature)
       --data-dir <path>     History directory (default .echo-pulsar)
@@ -67,8 +69,8 @@ export function parseCli(argv: string[], env: NodeJS.ProcessEnv = {}): CliComman
   const secret = values.secret ?? env.ECHO_PULSAR_SECRET;
   if (secret) config.secret = secret;
   if (values.provider) {
-    if (!['auto', 'generic', 'github', 'stripe'].includes(values.provider)) {
-      throw new Error(`Unknown provider "${values.provider}". Use auto, generic, github or stripe.`);
+    if (!(PROVIDER_SETTINGS as readonly string[]).includes(values.provider)) {
+      throw new Error(`Unknown provider "${values.provider}". Use one of: ${PROVIDER_SETTINGS.join(', ')}.`);
     }
     config.provider = values.provider as ProviderSetting;
   }

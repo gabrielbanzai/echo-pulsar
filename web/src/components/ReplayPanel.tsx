@@ -118,7 +118,7 @@ export function ReplayPanel({ event, settings }: { event: EventDetail; settings:
             type="checkbox"
             className="accent-signal mt-1 h-4 w-4"
             checked={resign}
-            disabled={!settings.hasSecret}
+            disabled={!settings.receiver.signature.hasSecret}
             onChange={(e) => setResign(e.target.checked)}
           />
           <span>

@@ -46,6 +46,20 @@ describe('webhook capture', () => {
     expect(await server.events()).toEqual([]);
   });
 
+  it('answers the registration checks of Meta and Slack', async () => {
+    server = await startApp();
+    const meta = await send(`${server.base}/hook/meta?hub.mode=subscribe&hub.challenge=12345&hub.verify_token=x`);
+    expect(meta).toMatchObject({ status: 200, body: '12345' });
+    expect(meta.headers['content-type']).toContain('text/plain');
+
+    const slack = await send(`${server.base}/hook/slack`, {
+      method: 'POST',
+      body: '{"type":"url_verification","challenge":"abc"}',
+    });
+    expect(JSON.parse(slack.body)).toEqual({ challenge: 'abc' });
+    expect(await server.events()).toHaveLength(2);
+  });
+
   it('names events from GitHub headers or the payload', async () => {
     server = await startApp();
     await send(`${server.base}/hook/a`, { method: 'POST', body: '{"type":"invoice.paid"}' });

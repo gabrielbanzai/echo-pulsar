@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ReplayRecord, SettingsView } from '../shared/types.js';
 import { send, startApp } from './helpers.js';
@@ -23,7 +24,7 @@ describe('local mode', () => {
 
   it('rejects cross-origin writes and non-JSON bodies', async () => {
     server = await startApp();
-    const url = `${server.base}/api/settings`;
+    const url = `${server.base}/api/receiver`;
     const cross = await send(url, {
       method: 'PUT',
       headers: { ...json, origin: 'https://attacker.example' },
@@ -38,7 +39,7 @@ describe('local mode', () => {
     server = await startApp({ secret: 'top-secret-value' });
     const reply = await send(`${server.base}/api/settings`);
     expect(reply.body).not.toContain('top-secret-value');
-    expect((JSON.parse(reply.body) as SettingsView).hasSecret).toBe(true);
+    expect((JSON.parse(reply.body) as SettingsView).receiver.signature.hasSecret).toBe(true);
   });
 
   it('only exposes the secret that is public anyway', async () => {
@@ -64,12 +65,21 @@ describe('demo mode', () => {
     return settings.hookBase;
   }
 
+  /** A signed webhook from outside, as a provider configured with the demo secret would send. */
   async function sample() {
     server = await startApp({ demo: true });
-    await visit(server);
-    const created = await server.api<{ id: string }>('/api/sample', 'POST');
-    return created.json.id;
+    const hook = await visit(server);
+    const body = '{"type":"invoice.paid"}';
+    const signature = createHmac('sha256', 'echo-pulsar-demo-secret').update(body).digest('hex');
+    await send(`${server.base}${hook}/pay`, { method: 'POST', headers: { 'x-signature': signature }, body });
+    return (await server.events())[0]!.id;
   }
+
+  it('no longer offers a fake event', async () => {
+    server = await startApp({ demo: true });
+    await visit(server);
+    expect((await server.api('/api/sample', 'POST')).status).toBe(404);
+  });
 
   it('only replays to the built-in target', async () => {
     const id = await sample();
@@ -88,7 +98,7 @@ describe('demo mode', () => {
     expect((await replay({ bodyText: '{"simulate":{"status":503}}', resign: true })).json.response?.status).toBe(503);
   });
 
-  it('keeps 50 events per visitor and cannot be reconfigured', async () => {
+  it('keeps 50 events per visitor', async () => {
     server = await startApp({ demo: true, maxEvents: 500, demoRateLimit: 1000 });
     const alice = server.client();
     const bob = server.client();
@@ -98,7 +108,6 @@ describe('demo mode', () => {
     for (let i = 0; i < 55; i++) await send(`${server.base}${hookA}/${i}`, { method: 'POST' });
     expect(await alice.events()).toHaveLength(50);
     expect(await bob.events()).toHaveLength(1);
-    expect((await alice.api('/api/settings', 'PUT', { secret: 'x' })).status).toBe(403);
   });
 
   it('never lets one visitor see or touch the events of another', async () => {
@@ -194,9 +203,13 @@ describe('demo mode', () => {
       method: 'POST',
       headers: { authorization: 'Bearer abc', cookie: 'a=1', 'x-forwarded-for': '203.0.113.9' },
     });
-    const [summary] = await server.events();
+    // From a browser, a saved password must not land in someone else's inbox.
+    await send(`${server.base}${hook}/browser`, { headers: { authorization: 'Basic c2VjcmV0', 'sec-fetch-mode': 'navigate' } });
+    const [fromBrowser] = await server.events();
+    expect((await server.event(fromBrowser!.id)).headers.map(([name]) => name)).not.toContain('authorization');
+    const summary = (await server.events()).find((event) => event.path.endsWith('/x'));
     const names = (await server.event(summary!.id)).headers.map(([name]) => name.toLowerCase());
-    expect(names).not.toContain('authorization');
+    expect(names).toContain('authorization');
     expect(names).not.toContain('cookie');
     expect(names).not.toContain('x-forwarded-for');
   });

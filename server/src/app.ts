@@ -11,12 +11,13 @@ import { registerDemoTarget } from './demo.js';
 import { toSummary } from './events.js';
 import { clientAddress, RateLimiter } from './rate-limit.js';
 import { registerSecurity } from './security.js';
-import { Settings } from './settings.js';
+import { RuleBook, type Rules } from './rules.js';
 import { EventStore } from './store.js';
 
 export async function buildApp(overrides: Partial<AppConfig> = {}): Promise<FastifyInstance> {
   const config = resolveConfig(overrides);
-  const settings = new Settings(config);
+  const rules = new RuleBook(config);
+  const tickets = new Map<string, Rules['signature']>();
   const broadcaster = new Broadcaster();
   const store = new EventStore({
     dir: config.dataDir,
@@ -29,7 +30,7 @@ export async function buildApp(overrides: Partial<AppConfig> = {}): Promise<Fast
 
   const record = async (event: CapturedEvent) => {
     await store.add(event);
-    broadcaster.send('captured', toSummary(event, settings), event.owner);
+    broadcaster.send('captured', toSummary(event, rules.get(event.owner)), event.owner);
   };
 
   const app: FastifyInstance = Fastify({
@@ -45,6 +46,7 @@ export async function buildApp(overrides: Partial<AppConfig> = {}): Promise<Fast
           maxBodyBytes: config.maxBodyBytes,
           demo: config.demo,
           allow: (incoming) => limiter.allow(`hook:${clientAddress(incoming)}`),
+          rulesFor: (owner) => rules.get(owner),
           onEvent: record,
         }).catch((error: unknown) => {
           console.error('echo-pulsar: capture failed:', error);
@@ -62,8 +64,8 @@ export async function buildApp(overrides: Partial<AppConfig> = {}): Promise<Fast
   });
   app.addHook('onClose', async () => store.flush());
 
-  registerApi(app, { config, store, settings, broadcaster, record, limiter });
-  if (config.demo) await registerDemoTarget(app, settings);
+  registerApi(app, { config, store, rules, tickets, broadcaster, limiter });
+  if (config.demo) await registerDemoTarget(app, tickets, rules.defaults.signature);
   if (config.webDir && existsSync(config.webDir)) {
     await app.register(fastifyStatic, { root: config.webDir });
   }

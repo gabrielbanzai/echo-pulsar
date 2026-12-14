@@ -44,3 +44,6 @@ export function formatSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
+
+/** The personal inbox id is noise when reading a list of events. */
+export const shortPath = (path: string) => path.replace(/^\/hook\/s\/[a-f0-9]{32}/, '/hook/…');

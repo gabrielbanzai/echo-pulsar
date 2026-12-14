@@ -1,6 +1,6 @@
 import type { CapturedEvent, EventDetail, EventSummary, VerifyResult } from '../../shared/types.js';
 import { findHeader, verifySignature } from './hmac.js';
-import type { Settings } from './settings.js';
+import type { Rules } from './rules.js';
 
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
@@ -13,9 +13,9 @@ function decodeText(body: Buffer): string | null {
 }
 
 /** Signature status is computed on read, so changing the secret re-evaluates the history. */
-function signatureOf(event: CapturedEvent, settings: Settings): VerifyResult {
+function signatureOf(event: CapturedEvent, rules: Rules): VerifyResult {
   return verifySignature(event.headers, Buffer.from(event.bodyBase64, 'base64'), {
-    ...settings.verification(),
+    ...rules.signature,
     receivedAt: new Date(event.receivedAt),
   });
 }
@@ -38,7 +38,7 @@ function labelOf(event: CapturedEvent): string | null {
   return text(body.type) ?? text(body.event) ?? text(body.object);
 }
 
-export function toSummary(event: CapturedEvent, settings: Settings): EventSummary {
+export function toSummary(event: CapturedEvent, rules: Rules): EventSummary {
   const last = event.replays.at(-1);
   return {
     id: event.id,
@@ -46,18 +46,19 @@ export function toSummary(event: CapturedEvent, settings: Settings): EventSummar
     method: event.method,
     path: event.path,
     size: event.size,
-    signature: signatureOf(event, settings).status,
+    signature: signatureOf(event, rules).status,
+    rejected: event.answer?.rejected ?? null,
     lastStatus: last ? (last.response?.status ?? 0) : null,
     replayCount: event.replays.length,
     label: labelOf(event),
   };
 }
 
-export function toDetail(event: CapturedEvent, settings: Settings): EventDetail {
+export function toDetail(event: CapturedEvent, rules: Rules): EventDetail {
   return {
     ...event,
     bodyText: decodeText(Buffer.from(event.bodyBase64, 'base64')),
-    signature: signatureOf(event, settings),
+    signature: signatureOf(event, rules),
   };
 }
 

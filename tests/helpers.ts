@@ -2,7 +2,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { AppConfig } from '../server/src/config.js';
 import { buildApp } from '../server/src/app.js';
-import type { EventDetail, EventSummary, Pair } from '../shared/types.js';
+import type { EventDetail, EventSummary, Pair, ProviderSetting } from '../shared/types.js';
 
 export interface Reply {
   status: number;
@@ -67,6 +67,16 @@ export async function startApp(overrides: Partial<AppConfig> = {}) {
     };
   };
   return { app, base, client, ...client(), close: () => app.close() };
+}
+
+/** A full receiving configuration with only the signature fields a test cares about. */
+export function rules(signature: { secret?: string | null; provider?: ProviderSetting; header?: string } = {}) {
+  return {
+    methods: [],
+    auth: { type: 'none', name: '' },
+    signature: { provider: 'auto', header: 'x-signature', required: false, ...signature },
+    response: { status: 200, contentType: 'application/json', body: '', delayMs: 0 },
+  };
 }
 
 export interface Received {

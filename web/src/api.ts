@@ -2,6 +2,7 @@ import type {
   EventDetail,
   EventSummary,
   ProviderSetting,
+  ReceiverInput,
   ReplayInput,
   ReplayRecord,
   SettingsView,
@@ -31,7 +32,8 @@ export interface SignatureInput {
 
 export const api = {
   settings: () => request<SettingsView>('GET', '/api/settings'),
-  saveSettings: (input: SignatureInput) => request<SettingsView>('PUT', '/api/settings', input),
+  saveReceiver: (input: ReceiverInput) => request<SettingsView>('PUT', '/api/receiver', input),
+  resetReceiver: () => request<SettingsView>('DELETE', '/api/receiver'),
   events: async (search: string) =>
     (await request<{ events: EventSummary[] }>('GET', `/api/events?q=${encodeURIComponent(search)}`)).events,
   event: (id: string) => request<EventDetail>('GET', `/api/events/${id}`),
@@ -39,5 +41,4 @@ export const api = {
   remove: (id: string) => request<null>('DELETE', `/api/events/${id}`),
   verify: (id: string, input: SignatureInput) => request<VerifyResult>('POST', `/api/events/${id}/verify`, input),
   replay: (id: string, input: ReplayInput) => request<ReplayRecord>('POST', `/api/events/${id}/replay`, input),
-  sample: () => request<{ id: string }>('POST', '/api/sample'),
 };
