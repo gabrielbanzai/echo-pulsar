@@ -1,4 +1,5 @@
 import type { SignatureStatus } from '../../shared/types';
+import type { Lang } from './i18n';
 
 export function statusTone(status: number | null): string {
   if (status === null) return 'text-muted';
@@ -15,24 +16,31 @@ export const signatureTone: Record<SignatureStatus, string> = {
   unconfigured: 'text-muted',
 };
 
-export const signatureLabel: Record<SignatureStatus, string> = {
-  valid: 'HMAC valid',
-  invalid: 'HMAC invalid',
-  missing: 'HMAC missing',
-  unconfigured: 'HMAC not checked',
-};
+export function methodTone(method: string): string {
+  if (method === 'GET') return 'text-ok';
+  if (method === 'POST') return 'text-signal';
+  if (method === 'PUT') return 'text-warn';
+  if (method === 'DELETE') return 'text-fail';
+  return 'text-echo-text';
+}
 
-export function formatTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString([], { hour12: false });
+const locale = (lang: Lang) => (lang === 'pt' ? 'pt-BR' : 'en-US');
+
+export function formatDateTime(iso: string, lang: Lang): string {
+  return new Date(iso).toLocaleString(locale(lang));
+}
+
+export function timeAgo(iso: string, now: number, lang: Lang): string {
+  const seconds = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
+  const relative = new Intl.RelativeTimeFormat(locale(lang), { numeric: 'auto', style: 'short' });
+  if (seconds < 60) return relative.format(-seconds, 'second');
+  if (seconds < 3600) return relative.format(-Math.floor(seconds / 60), 'minute');
+  if (seconds < 86_400) return relative.format(-Math.floor(seconds / 3600), 'hour');
+  return relative.format(-Math.floor(seconds / 86_400), 'day');
 }
 
 export function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
-export function decodeBase64(value: string): string {
-  const bytes = Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
-  return new TextDecoder().decode(bytes);
 }

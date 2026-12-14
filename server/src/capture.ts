@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { CapturedEvent, Pair } from '../../shared/types.js';
+import { INBOX_PATTERN } from './session.js';
 
 /** Headers that would expose a visitor's identity or credentials on a public demo. */
 const DEMO_REDACTED =
@@ -36,6 +37,8 @@ function readBody(request: IncomingMessage, limit: number): Promise<Buffer> {
 export interface CaptureOptions {
   maxBodyBytes: number;
   demo: boolean;
+  /** Demo only: false once an address sent too much. */
+  allow: (request: IncomingMessage) => boolean;
   onEvent: (event: CapturedEvent) => Promise<void>;
 }
 
@@ -54,6 +57,17 @@ export async function handleHook(
     response.end(request.method === 'HEAD' ? undefined : body);
   };
 
+  let owner: string | undefined;
+  if (options.demo) {
+    const refuse = (status: number, error: string) => {
+      request.resume();
+      reply(status, { error });
+    };
+    if (!options.allow(request)) return refuse(429, 'Too many requests. Try again in a minute.');
+    owner = INBOX_PATTERN.exec(request.url ?? '')?.[1];
+    if (!owner) return refuse(404, 'On this demo, send to the personal address shown in your dashboard.');
+  }
+
   let rawBody: Buffer;
   try {
     rawBody = await readBody(request, options.maxBodyBytes);
@@ -71,6 +85,7 @@ export async function handleHook(
   const headers = toPairs(request.rawHeaders);
   const event: CapturedEvent = {
     id: randomUUID(),
+    ...(owner === undefined ? {} : { owner }),
     receivedAt: new Date().toISOString(),
     method: request.method ?? 'GET',
     path: queryStart === -1 ? url : url.slice(0, queryStart),

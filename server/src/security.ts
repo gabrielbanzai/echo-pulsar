@@ -31,6 +31,7 @@ export function registerSecurity(app: FastifyInstance, config: AppConfig): void 
   app.addHook('onRequest', async (request, reply) => {
     reply.header('x-content-type-options', 'nosniff');
     reply.header('referrer-policy', 'no-referrer');
+    if (request.url.startsWith('/api/')) reply.header('cache-control', 'no-store');
     reply.header(
       'content-security-policy',
       "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'",
@@ -45,6 +46,13 @@ export function registerSecurity(app: FastifyInstance, config: AppConfig): void 
           .code(403)
           .send({ error: 'The dashboard is local only. Use --allowed-host to open it under another name.' });
       }
+    }
+
+    // On a shared demo not even sibling subdomains may call the API.
+    const site = request.headers['sec-fetch-site'];
+    const foreign = site !== undefined && site !== 'same-origin' && site !== 'none';
+    if (config.demo && request.url.startsWith('/api/') && foreign) {
+      return reply.code(403).send({ error: 'Cross-site requests are not allowed.' });
     }
 
     // The demo target stands in for an external app, so it takes requests from anywhere.

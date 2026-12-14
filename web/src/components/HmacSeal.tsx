@@ -1,5 +1,6 @@
 import type { SignatureStatus } from '../../../shared/types';
-import { signatureLabel, signatureTone } from '../format';
+import { signatureTone } from '../format';
+import { useI18n } from '../i18n';
 
 const marks: Record<SignatureStatus, string> = {
   valid: 'M14 20l4 4 8-9',
@@ -8,14 +9,15 @@ const marks: Record<SignatureStatus, string> = {
   unconfigured: 'M15 20h10',
 };
 
-export function HmacSeal({ status }: { status: SignatureStatus }) {
+export function HmacSeal({ status, className = 'h-12 w-12' }: { status: SignatureStatus; className?: string }) {
+  const { t } = useI18n();
   return (
     <svg
       key={status}
       viewBox="0 0 40 40"
-      className={`h-12 w-12 shrink-0 overflow-visible ${signatureTone[status]}`}
+      className={`shrink-0 overflow-visible ${className} ${signatureTone[status]}`}
       role="img"
-      aria-label={signatureLabel[status]}
+      aria-label={t.signature[status]}
       fill="none"
       stroke="currentColor"
       strokeWidth="2"

@@ -36,6 +36,7 @@ export const api = {
     (await request<{ events: EventSummary[] }>('GET', `/api/events?q=${encodeURIComponent(search)}`)).events,
   event: (id: string) => request<EventDetail>('GET', `/api/events/${id}`),
   clear: () => request<null>('DELETE', '/api/events'),
+  remove: (id: string) => request<null>('DELETE', `/api/events/${id}`),
   verify: (id: string, input: SignatureInput) => request<VerifyResult>('POST', `/api/events/${id}/verify`, input),
   replay: (id: string, input: ReplayInput) => request<ReplayRecord>('POST', `/api/events/${id}/replay`, input),
   sample: () => request<{ id: string }>('POST', '/api/sample'),

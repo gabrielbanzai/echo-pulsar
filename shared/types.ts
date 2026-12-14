@@ -34,6 +34,8 @@ export interface ReplayRecord {
 
 export interface CapturedEvent {
   id: string;
+  /** Inbox that owns the event on a shared demo; absent on local instances. */
+  owner?: string;
   receivedAt: string;
   method: string;
   path: string;
@@ -54,6 +56,8 @@ export interface EventSummary {
   /** HTTP status of the latest replay, 0 when it got no response, null when never replayed. */
   lastStatus: number | null;
   replayCount: number;
+  /** Best guess at what the webhook is about, such as "issues.opened" or "invoice.paid". */
+  label: string | null;
 }
 
 export interface EventDetail extends CapturedEvent {
@@ -70,6 +74,10 @@ export interface SettingsView {
   demo: boolean;
   maxEvents: number;
   version: string;
+  /** Set only for the well-known demo secret, so that visitors can sign real webhooks with it. */
+  publicSecret: string | null;
+  /** Path webhooks are sent to: "/hook", or a personal "/hook/s/<inbox>" on a shared demo. */
+  hookBase: string;
 }
 
 export interface ReplayInput {

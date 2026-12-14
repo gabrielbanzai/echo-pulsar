@@ -6,6 +6,7 @@ import type { EventDetail, EventSummary, Pair } from '../shared/types.js';
 
 export interface Reply {
   status: number;
+  headers: http.IncomingHttpHeaders;
   body: string;
 }
 
@@ -26,7 +27,11 @@ export function send(
         const chunks: Buffer[] = [];
         response.on('data', (chunk: Buffer) => chunks.push(chunk));
         response.on('end', () =>
-          resolve({ status: response.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') }),
+          resolve({
+            status: response.statusCode ?? 0,
+            headers: response.headers,
+            body: Buffer.concat(chunks).toString('utf8'),
+          }),
         );
       },
     );
@@ -39,22 +44,29 @@ export async function startApp(overrides: Partial<AppConfig> = {}) {
   const app = await buildApp({ dataDir: null, ...overrides });
   await app.listen({ port: 0, host: '127.0.0.1' });
   const base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
-  const api = async <T>(path: string, method = 'GET', body?: unknown) => {
-    const reply = await send(`${base}${path}`, {
-      method,
-      headers: body === undefined ? {} : { 'content-type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    return { status: reply.status, json: (reply.body ? JSON.parse(reply.body) : null) as T };
+  /** One simulated browser with its own cookie. */
+  const client = () => {
+    let cookie = '';
+    const api = async <T>(path: string, method = 'GET', body?: unknown) => {
+      const reply = await send(`${base}${path}`, {
+        method,
+        headers: {
+          ...(cookie ? { cookie } : {}),
+          ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      cookie = reply.headers['set-cookie']?.[0]?.split(';')[0] ?? cookie;
+      return { status: reply.status, json: (reply.body ? JSON.parse(reply.body) : null) as T };
+    };
+    return {
+      api,
+      cookie: () => cookie,
+      events: async () => (await api<{ events: EventSummary[] }>('/api/events')).json.events,
+      event: async (id: string) => (await api<EventDetail>(`/api/events/${id}`)).json,
+    };
   };
-  return {
-    app,
-    base,
-    api,
-    events: async () => (await api<{ events: EventSummary[] }>('/api/events')).json.events,
-    event: async (id: string) => (await api<EventDetail>(`/api/events/${id}`)).json,
-    close: () => app.close(),
-  };
+  return { app, base, client, ...client(), close: () => app.close() };
 }
 
 export interface Received {

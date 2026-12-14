@@ -8,7 +8,7 @@ const FRESH_MS = 1200;
  * Keeps the event list in sync over SSE. The payload search runs on the server,
  * so every change refetches; live arrivals are also flagged for the sonar ping.
  */
-export function useFeed(search: string) {
+export function useFeed(search: string, ready: boolean) {
   const [events, setEvents] = useState<EventSummary[]>([]);
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   const [connected, setConnected] = useState(false);
@@ -32,11 +32,13 @@ export function useFeed(search: string) {
   }, [search]);
 
   useEffect(() => {
+    if (!ready) return;
     const timer = setTimeout(() => void refresh(), 150);
     return () => clearTimeout(timer);
-  }, [refresh, revision]);
+  }, [ready, refresh, revision]);
 
   useEffect(() => {
+    if (!ready) return;
     const source = new EventSource('/api/stream');
     const bump = () => setRevision((value) => value + 1);
     source.onopen = () => {
@@ -59,7 +61,7 @@ export function useFeed(search: string) {
     source.addEventListener('updated', bump);
     source.addEventListener('reset', bump);
     return () => source.close();
-  }, []);
+  }, [ready]);
 
   return { events, fresh, connected, error, revision };
 }

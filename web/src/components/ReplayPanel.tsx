@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { prettyBody } from '../../../shared/diff';
 import type { EventDetail, Pair, ReplayRecord, SettingsView } from '../../../shared/types';
 import { api } from '../api';
+import { useI18n } from '../i18n';
 import { DiffView } from './DiffView';
+import { Icon } from './ui';
 
 /** Keeps the beam on screen long enough to be seen when the target answers instantly. */
 const MIN_BEAM_MS = 500;
@@ -10,27 +12,29 @@ const METHODS = ['DELETE', 'GET', 'HEAD', 'OPTIONS', 'PATCH', 'POST', 'PUT'];
 
 const toText = (headers: Pair[]) => headers.map(([name, value]) => `${name}: ${value}`).join('\n');
 
-function parseHeaders(text: string): Pair[] {
-  return text
-    .split('\n')
-    .filter((line) => line.trim())
-    .map((line) => {
-      const colon = line.indexOf(':');
-      if (colon < 1) throw new Error(`Invalid header line: "${line}". Use "name: value".`);
-      return [line.slice(0, colon).trim(), line.slice(colon + 1).trim()];
-    });
-}
-
 export function ReplayPanel({ event, settings }: { event: EventDetail; settings: SettingsView }) {
+  const { t } = useI18n();
   const originalHeaders = toText(event.headers);
+  const originalBody = event.bodyText ?? '';
   const [url, setUrl] = useState(settings.defaultTarget);
   const [method, setMethod] = useState(event.method);
   const [headers, setHeaders] = useState(originalHeaders);
-  const [body, setBody] = useState(event.bodyText ?? '');
+  const [body, setBody] = useState(originalBody);
   const [resign, setResign] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [replays, setReplays] = useState<ReplayRecord[]>(event.replays);
+
+  function parseHeaders(text: string): Pair[] {
+    return text
+      .split('\n')
+      .filter((line) => line.trim())
+      .map((line) => {
+        const colon = line.indexOf(':');
+        if (colon < 1) throw new Error(t.invalidHeader(line));
+        return [line.slice(0, colon).trim(), line.slice(colon + 1).trim()];
+      });
+  }
 
   async function send() {
     setSending(true);
@@ -44,7 +48,7 @@ export function ReplayPanel({ event, settings }: { event: EventDetail; settings:
           method,
           resign,
           headers: headers === originalHeaders ? undefined : parseHeaders(headers),
-          bodyText: body === (event.bodyText ?? '') ? undefined : body,
+          bodyText: body === originalBody ? undefined : body,
         }),
         new Promise((done) => setTimeout(done, reduced ? 0 : MIN_BEAM_MS)),
       ]);
@@ -59,79 +63,105 @@ export function ReplayPanel({ event, settings }: { event: EventDetail; settings:
   function reset() {
     setMethod(event.method);
     setHeaders(originalHeaders);
-    setBody(event.bodyText ?? '');
+    setBody(originalBody);
     setError(null);
   }
 
   const current = replays.at(-1);
 
   return (
-    <section className="panel" aria-label="Edit and replay">
-      <h2 className="mb-3 text-base font-semibold">Edit &amp; replay</h2>
-      <div className="mb-3 grid gap-2 sm:grid-cols-[7rem_1fr]">
-        <select className="field" aria-label="HTTP method" value={method} onChange={(e) => setMethod(e.target.value)}>
-          {[...new Set([...METHODS, event.method])].map((name) => (
-            <option key={name}>{name}</option>
-          ))}
-        </select>
-        <input
-          className="field"
-          aria-label="Destination URL"
-          value={url}
-          readOnly={settings.demo}
-          onChange={(e) => setUrl(e.target.value)}
-        />
-      </div>
+    <div className="grid items-start gap-4 2xl:grid-cols-2">
+      <section className="card grid gap-4" aria-label={t.tabReplay}>
+        <div className="grid gap-3 sm:grid-cols-[9rem_1fr]">
+          <label>
+            <span className="eyebrow mb-1 block">{t.method}</span>
+            <select className="field" value={method} onChange={(e) => setMethod(e.target.value)}>
+              {[...new Set([...METHODS, event.method])].map((name) => (
+                <option key={name}>{name}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span className="eyebrow mb-1 block">{t.destination}</span>
+            <input className="field font-mono" value={url} readOnly={settings.demo} onChange={(e) => setUrl(e.target.value)} />
+          </label>
+        </div>
+        {settings.demo && <p className="text-muted -mt-2 text-xs">{t.lockedTarget}</p>}
 
-      <label className="mb-3 block">
-        <span className="label">Headers (one per line)</span>
-        <textarea className="field" rows={5} spellCheck={false} value={headers} onChange={(e) => setHeaders(e.target.value)} />
-      </label>
-
-      <label className="mb-3 block">
-        <span className="label">Body</span>
         {event.bodyText === null ? (
-          <p className="text-muted text-xs">Binary body: it is replayed byte for byte and cannot be edited.</p>
+          <p className="text-muted text-sm">{t.binaryBody}</p>
         ) : (
-          <textarea className="field" rows={10} spellCheck={false} value={body} onChange={(e) => setBody(e.target.value)} />
+          <div>
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+              <span className="eyebrow">{t.body}</span>
+              <span className="flex gap-2">
+                <button type="button" className="btn !py-1 !text-xs" onClick={() => setBody(prettyBody(body))}>
+                  {t.formatJson}
+                </button>
+                <button type="button" className="btn !py-1 !text-xs" onClick={reset}>
+                  {t.reset}
+                </button>
+              </span>
+            </div>
+            <textarea
+              className="field min-h-64 font-mono !text-[13px] leading-6"
+              aria-label={t.body}
+              spellCheck={false}
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+            />
+          </div>
         )}
-      </label>
 
-      <div className="mb-3 flex flex-wrap items-center gap-3">
-        {event.bodyText !== null && (
-          <button type="button" className="button" onClick={() => setBody(prettyBody(body))}>
-            Format JSON
-          </button>
-        )}
-        <button type="button" className="button" onClick={reset}>
-          Reset
-        </button>
-        <label className="text-muted flex items-center gap-2 text-xs">
-          <input type="checkbox" checked={resign} disabled={!settings.hasSecret} onChange={(e) => setResign(e.target.checked)} />
-          Re-sign with the configured secret
+        <label className="bg-raised flex items-start gap-3 rounded-xl p-3">
+          <input
+            type="checkbox"
+            className="accent-signal mt-1 h-4 w-4"
+            checked={resign}
+            disabled={!settings.hasSecret}
+            onChange={(e) => setResign(e.target.checked)}
+          />
+          <span>
+            <span className="block text-sm font-semibold">{t.resign}</span>
+            <span className="text-muted block text-xs">{t.resignHint}</span>
+          </span>
         </label>
-      </div>
 
-      <div className="mb-3 flex items-center gap-3">
-        <button type="button" className="button-echo" disabled={sending} onClick={() => void send()}>
-          {sending ? 'Sending…' : 'Replay'}
+        <details>
+          <summary className="text-muted hover:text-ink cursor-pointer text-sm">{t.editHeaders}</summary>
+          <p className="text-muted my-2 text-xs">{t.headersHint}</p>
+          <textarea
+            className="field min-h-40 font-mono !text-[13px]"
+            aria-label={t.headers}
+            spellCheck={false}
+            value={headers}
+            onChange={(e) => setHeaders(e.target.value)}
+          />
+        </details>
+
+        <div className="flex items-center gap-3">
+          <span className="chip !py-1.5">EchoPulsar</span>
+          <span className="beam" aria-hidden="true">
+            {sending && <span className="beam-pulse" />}
+          </span>
+          <span className="chip max-w-56 truncate !py-1.5 font-mono" title={url}>
+            {url}
+          </span>
+        </div>
+        <button type="button" className="btn-echo" disabled={sending} onClick={() => void send()}>
+          <Icon name="replay" className="h-5 w-5" />
+          {sending ? t.sending : t.replay}
         </button>
-        <span className="beam" aria-hidden="true">
-          {sending && <span className="beam-pulse" />}
-        </span>
-        <span className="text-muted max-w-48 truncate font-mono text-xs" title={url}>
-          {url}
-        </span>
-      </div>
+        {error && (
+          <p role="alert" className="text-fail text-sm">
+            {error}
+          </p>
+        )}
+      </section>
 
-      {error && (
-        <p role="alert" className="text-fail mb-3 text-sm">
-          {error}
-        </p>
-      )}
       <div aria-live="polite">
         {current && !sending && <DiffView key={current.id} previous={replays.at(-2)} current={current} />}
       </div>
-    </section>
+    </div>
   );
 }

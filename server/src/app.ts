@@ -9,6 +9,7 @@ import { handleHook, isHookUrl } from './capture.js';
 import { resolveConfig, type AppConfig } from './config.js';
 import { registerDemoTarget } from './demo.js';
 import { toSummary } from './events.js';
+import { clientAddress, RateLimiter } from './rate-limit.js';
 import { registerSecurity } from './security.js';
 import { Settings } from './settings.js';
 import { EventStore } from './store.js';
@@ -17,12 +18,18 @@ export async function buildApp(overrides: Partial<AppConfig> = {}): Promise<Fast
   const config = resolveConfig(overrides);
   const settings = new Settings(config);
   const broadcaster = new Broadcaster();
-  const store = new EventStore({ dir: config.dataDir, maxEvents: config.maxEvents, maxBytes: config.maxStoreBytes });
+  const store = new EventStore({
+    dir: config.dataDir,
+    maxEvents: config.demo ? config.demoTotalEvents : config.maxEvents,
+    maxPerOwner: config.demo ? config.maxEvents : undefined,
+    maxBytes: config.maxStoreBytes,
+  });
+  const limiter = new RateLimiter(config.demoRateLimit);
   await store.init();
 
   const record = async (event: CapturedEvent) => {
     await store.add(event);
-    broadcaster.send('captured', toSummary(event, settings));
+    broadcaster.send('captured', toSummary(event, settings), event.owner);
   };
 
   const app: FastifyInstance = Fastify({
@@ -37,6 +44,7 @@ export async function buildApp(overrides: Partial<AppConfig> = {}): Promise<Fast
         handleHook(request, response, {
           maxBodyBytes: config.maxBodyBytes,
           demo: config.demo,
+          allow: (incoming) => limiter.allow(`hook:${clientAddress(incoming)}`),
           onEvent: record,
         }).catch((error: unknown) => {
           console.error('echo-pulsar: capture failed:', error);
@@ -48,10 +56,13 @@ export async function buildApp(overrides: Partial<AppConfig> = {}): Promise<Fast
   // Only JSON is accepted by the API, so "simple" cross-site form posts are rejected.
   app.removeContentTypeParser('text/plain');
   registerSecurity(app, config);
-  app.addHook('preClose', async () => broadcaster.close());
+  app.addHook('preClose', async () => {
+    broadcaster.close();
+    limiter.close();
+  });
   app.addHook('onClose', async () => store.flush());
 
-  registerApi(app, { config, store, settings, broadcaster, record });
+  registerApi(app, { config, store, settings, broadcaster, record, limiter });
   if (config.demo) await registerDemoTarget(app, settings);
   if (config.webDir && existsSync(config.webDir)) {
     await app.register(fastifyStatic, { root: config.webDir });

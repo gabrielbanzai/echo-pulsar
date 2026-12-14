@@ -8,6 +8,8 @@ export interface StoreOptions {
   dir: string | null;
   maxEvents: number;
   maxBytes: number;
+  /** Limit per owner, applied on top of the global one. */
+  maxPerOwner?: number;
 }
 
 type LogRecord =
@@ -61,12 +63,13 @@ export class EventStore {
   }
 
   /** Newest first. */
-  list(): CapturedEvent[] {
-    return [...this.events].reverse();
+  list(owner?: string): CapturedEvent[] {
+    return this.events.filter((event) => event.owner === owner).reverse();
   }
 
-  get(id: string): CapturedEvent | undefined {
-    return this.events.find((event) => event.id === id);
+  /** An event of another owner is reported exactly like one that does not exist. */
+  get(id: string, owner?: string): CapturedEvent | undefined {
+    return this.events.find((event) => event.id === id && event.owner === owner);
   }
 
   async add(event: CapturedEvent): Promise<void> {
@@ -77,8 +80,16 @@ export class EventStore {
     await this.commit({ type: 'replay', eventId, replay });
   }
 
-  async clear(): Promise<void> {
-    this.events = [];
+  async remove(id: string, owner?: string): Promise<boolean> {
+    const target = this.get(id, owner);
+    if (!target) return false;
+    this.events = this.events.filter((event) => event !== target);
+    await this.enqueue(() => this.compact());
+    return true;
+  }
+
+  async clear(owner?: string): Promise<void> {
+    this.events = this.events.filter((event) => event.owner !== owner);
     await this.enqueue(() => this.compact());
   }
 
@@ -92,12 +103,23 @@ export class EventStore {
       this.events.push(record.event);
       return;
     }
-    const event = this.get(record.eventId);
+    const event = this.events.find((entry) => entry.id === record.eventId);
     if (!event) return;
     event.replays = [...event.replays, record.replay].slice(-MAX_REPLAYS_PER_EVENT);
   }
 
   private trim(): void {
+    const { maxPerOwner } = this.options;
+    if (maxPerOwner !== undefined) {
+      const seen = new Map<string | undefined, number>();
+      // Walks from the newest so that each owner keeps their latest events.
+      for (let i = this.events.length - 1; i >= 0; i--) {
+        const { owner } = this.events[i]!;
+        const count = (seen.get(owner) ?? 0) + 1;
+        seen.set(owner, count);
+        if (count > maxPerOwner) this.events.splice(i, 1);
+      }
+    }
     let bytes = this.events.reduce((sum, event) => sum + weight(event), 0);
     while (
       this.events.length > this.options.maxEvents ||

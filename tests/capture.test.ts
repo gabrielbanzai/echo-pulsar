@@ -46,6 +46,17 @@ describe('webhook capture', () => {
     expect(await server.events()).toEqual([]);
   });
 
+  it('names events from GitHub headers or the payload', async () => {
+    server = await startApp();
+    await send(`${server.base}/hook/a`, { method: 'POST', body: '{"type":"invoice.paid"}' });
+    await send(`${server.base}/hook/b`, {
+      method: 'POST',
+      headers: { 'x-github-event': 'issues' },
+      body: '{"action":"opened"}',
+    });
+    expect((await server.events()).map((event) => event.label)).toEqual(['issues.opened', 'invoice.paid']);
+  });
+
   it('searches the payload', async () => {
     server = await startApp();
     await send(`${server.base}/hook/a`, { method: 'POST', body: '{"customer":"Ada"}' });

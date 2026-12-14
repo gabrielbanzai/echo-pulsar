@@ -68,7 +68,7 @@ npx pnpm@12 build
 node dist/cli.js
 ```
 
-Open **http://localhost:4040** and click **Send test event**.
+Open **http://localhost:4040** and click **Send test event** (the **Guide** button walks you through it).
 
 ### With npx
 
@@ -134,10 +134,10 @@ node examples/send-webhook.mjs
 
 **Now open http://localhost:4040** and:
 
-1. Click the `POST /hook/orders` event. The shield shows **HMAC valid**.
-2. Press **Replay**. The example app answers `200` with the processed order.
+1. Click the `POST /hook/orders` event. The shield shows **Signature valid**.
+2. Open the **Replay** tab and press **Replay now**. The example app answers `200` with the processed order.
 3. In the body editor, change `"amount":4200` to `"amount":"oops"`.
-4. Tick **Re-sign with the configured secret** and press **Replay** again.
+4. Tick **Sign again with the configured secret** and press **Replay now** again.
 5. Read the diff: `200 → 422`, with the response lines that changed.
 
 Untick the re-sign box after editing and replay once more to see the app reject the stale signature
@@ -178,12 +178,13 @@ not local. Do **not** enable options that rewrite the Host header, such as ngrok
 | Area               | What you can do                                                                        |
 | ------------------ | -------------------------------------------------------------------------------------- |
 | **Feed**           | Watch events arrive; filter by method, last replay status or signature; search payloads |
-| **Signature card** | See why a signature passed or failed, or test another secret for one event              |
-| **Edit & replay**  | Change method, URL, headers and body; re-sign; send; **Reset** restores the original    |
+| **Signature tab**     | See why a signature passed or failed, or test another secret for one event              |
+| **Replay tab**       | Change method, URL, headers and body; re-sign; send; **Restore original** undoes edits    |
 | **Diff**           | Compare status, latency and body with the previous replay of the same event             |
-| **Signature** button | Pick the preset, the generic header name and the secret                               |
+| **Signature settings** | Pick the preset, the generic header name and the secret                               |
 | **Send test event** | Create a sample signed webhook                                                         |
-| **Clear**          | Delete the history                                                                      |
+| **Delete / Clear all** | Remove one event, or the whole history                                              |
+| **Guide**          | Step-by-step walkthrough inside the app, in English or Portuguese                       |
 
 Untouched fields are replayed exactly as received. Connection headers such as `Host` and
 `Content-Length` are recalculated, and redirects are reported instead of followed.
@@ -234,7 +235,7 @@ node dist/cli.js --demo --host 0.0.0.0 --port 8080
 On a hosting service, use `npx pnpm@12 install && npx pnpm@12 build` as the build command and
 `node dist/cli.js --demo --host 0.0.0.0` as the start command (the `PORT` variable is respected).
 
-Try it locally at **http://localhost:8080**: click **Send test event**, open it and press **Replay**.
+Try it locally at **http://localhost:8080**: click **Send test event**, open it and press **Replay now**.
 
 ### Docker and Dokploy
 
@@ -255,11 +256,15 @@ In demo mode:
   This also avoids the browser's mixed content and private network restrictions on `localhost`.
 - The demo target answers `401` to a bad signature, `422` to invalid JSON, and any status you ask for
   with `{"simulate": {"status": 503}}` (tick re-sign after editing).
-- The history holds 50 events in memory, bodies are limited to 64 KB, and it cannot be cleared.
+- **Every visitor is isolated.** The browser gets a secret `HttpOnly` cookie and a personal webhook
+  address (`/hook/s/<id>/…`) derived from it by a one-way hash: the address can send, never read.
+- Each visitor keeps their last 50 events (1000 across the instance) in memory, bodies are limited to
+  64 KB, and each client address is limited to 120 requests per minute.
+- Serve it over HTTPS. Whoever runs the server can still read its memory.
 - `Authorization`, `Cookie` and client address headers are discarded.
 - The secret is the public value `echo-pulsar-demo-secret` unless you set another.
 
-**Everyone visiting a demo sees the same events. Never send real data to it.**
+**A demo is for trying things out. Never send real data to it.**
 
 ## Security
 

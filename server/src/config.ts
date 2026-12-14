@@ -11,7 +11,12 @@ export interface AppConfig {
   demo: boolean;
   /** Directory for persisted history; null keeps everything in memory. */
   dataDir: string | null;
+  /** History size; on a demo this is the limit of each visitor. */
   maxEvents: number;
+  /** Demo only: events kept across all visitors. */
+  demoTotalEvents: number;
+  /** Demo only: requests per minute accepted from one address. */
+  demoRateLimit: number;
   /** Largest accepted webhook body, in bytes. */
   maxBodyBytes: number;
   /** Largest total size of stored request and response bodies, in bytes. */
@@ -26,6 +31,7 @@ export interface AppConfig {
 export const DEMO_SECRET = 'echo-pulsar-demo-secret';
 export const DEMO_MAX_EVENTS = 50;
 export const DEMO_MAX_BODY_BYTES = 64 * 1024;
+export const DEMO_MAX_STORE_BYTES = 30 * 1024 * 1024;
 
 export const DEFAULT_CONFIG: AppConfig = {
   host: '127.0.0.1',
@@ -37,6 +43,8 @@ export const DEFAULT_CONFIG: AppConfig = {
   demo: false,
   dataDir: '.echo-pulsar',
   maxEvents: 500,
+  demoTotalEvents: 1000,
+  demoRateLimit: 120,
   maxBodyBytes: 5 * 1024 * 1024,
   maxStoreBytes: 100 * 1024 * 1024,
   replayTimeoutMs: 15_000,
@@ -54,5 +62,6 @@ export function resolveConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     dataDir: null,
     maxEvents: Math.min(config.maxEvents, DEMO_MAX_EVENTS),
     maxBodyBytes: Math.min(config.maxBodyBytes, DEMO_MAX_BODY_BYTES),
+    maxStoreBytes: Math.min(config.maxStoreBytes, DEMO_MAX_STORE_BYTES),
   };
 }

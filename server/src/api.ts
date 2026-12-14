@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type {
   CapturedEvent,
   Pair,
@@ -8,11 +8,13 @@ import type {
   ReplayRecord,
   SettingsView,
 } from '../../shared/types.js';
-import { type Broadcaster, MAX_SSE_CLIENTS } from './broadcaster.js';
-import type { AppConfig } from './config.js';
+import type { Broadcaster } from './broadcaster.js';
+import { DEMO_SECRET, type AppConfig } from './config.js';
 import { matchesSearch, toDetail, toSummary } from './events.js';
 import { detectProvider, headerFor, signBody, verifySignature } from './hmac.js';
+import { clientAddress, type RateLimiter } from './rate-limit.js';
 import { forwardableHeaders, parseTarget, sendReplay, type ReplayOutcome } from './replay.js';
+import { inboxOf, newToken, readToken, sessionCookie } from './session.js';
 import type { Settings } from './settings.js';
 import type { EventStore } from './store.js';
 import { VERSION } from './version.js';
@@ -23,6 +25,7 @@ export interface ApiContext {
   settings: Settings;
   broadcaster: Broadcaster;
   record: (event: CapturedEvent) => Promise<void>;
+  limiter: RateLimiter;
 }
 
 const providerSchema = { type: 'string', enum: ['auto', 'generic', 'github', 'stripe'] };
@@ -42,7 +45,30 @@ type IdParams = { Params: { id: string } };
 export function registerApi(app: FastifyInstance, context: ApiContext): void {
   const { config, store, settings, broadcaster } = context;
 
-  const view = (): SettingsView => ({
+  /** The visitor's inbox on a demo; undefined on a local instance, where one user owns all. */
+  const ownerOf = (request: FastifyRequest): string | undefined => {
+    if (!config.demo) return undefined;
+    const token = readToken(request.raw);
+    return token ? inboxOf(token) : undefined;
+  };
+  const hookBase = (owner: string | undefined) => (owner ? `/hook/s/${owner}` : '/hook');
+
+  if (config.demo) {
+    app.addHook('onRequest', async (request, reply) => {
+      const path = request.routeOptions.url ?? '';
+      if (!path.startsWith('/api/')) return;
+      if (request.method !== 'GET' && !context.limiter.allow(`api:${clientAddress(request.raw)}`)) {
+        return reply.code(429).send({ error: 'Too many requests. Try again in a minute.' });
+      }
+      // /api/settings is where a session is issued; every other route requires one.
+      if (path !== '/api/settings' && !readToken(request.raw)) {
+        return reply.code(401).send({ error: 'Your demo session is missing. Reload the page.' });
+      }
+    });
+  }
+
+  const view = (owner: string | undefined): SettingsView => ({
+    hookBase: hookBase(owner),
     provider: settings.provider,
     header: settings.header,
     hasSecret: settings.secret !== null,
@@ -50,6 +76,7 @@ export function registerApi(app: FastifyInstance, context: ApiContext): void {
     demo: config.demo,
     maxEvents: config.maxEvents,
     version: VERSION,
+    publicSecret: config.demo && settings.secret === DEMO_SECRET ? DEMO_SECRET : null,
   });
 
   const signatureBodySchema = {
@@ -64,7 +91,12 @@ export function registerApi(app: FastifyInstance, context: ApiContext): void {
     },
   };
 
-  app.get('/api/settings', async () => view());
+  app.get('/api/settings', async (request, reply) => {
+    if (!config.demo) return view(undefined);
+    const token = readToken(request.raw) ?? newToken();
+    reply.header('set-cookie', sessionCookie(request.raw, token));
+    return view(inboxOf(token));
+  });
 
   app.put<{ Body: SignatureBody }>('/api/settings', { schema: signatureBodySchema }, async (request, reply) => {
     if (config.demo) return reply.code(403).send({ error: 'Settings are read-only in demo mode.' });
@@ -72,25 +104,32 @@ export function registerApi(app: FastifyInstance, context: ApiContext): void {
     if (provider) settings.provider = provider;
     if (header) settings.header = header.toLowerCase();
     if (secret !== undefined) settings.secret = secret || null;
-    broadcaster.send('reset', {});
-    return view();
+    broadcaster.send('reset', {}, null);
+    return view(undefined);
   });
 
   app.get<{ Querystring: { q?: string } }>('/api/events', async (request) => {
     const { q } = request.query;
-    const events = store.list().filter((event) => !q || matchesSearch(event, q));
+    const events = store.list(ownerOf(request)).filter((event) => !q || matchesSearch(event, q));
     return { events: events.map((event) => toSummary(event, settings)) };
   });
 
-  app.delete('/api/events', async (_request, reply) => {
-    if (config.demo) return reply.code(403).send({ error: 'The shared demo history cannot be cleared.' });
-    await store.clear();
-    broadcaster.send('reset', {});
+  app.delete<IdParams>('/api/events/:id', async (request, reply) => {
+    const owner = ownerOf(request);
+    if (!(await store.remove(request.params.id, owner))) return reply.code(404).send({ error: 'Event not found.' });
+    broadcaster.send('reset', {}, owner);
+    return reply.code(204).send();
+  });
+
+  app.delete('/api/events', async (request, reply) => {
+    const owner = ownerOf(request);
+    await store.clear(owner);
+    broadcaster.send('reset', {}, owner);
     return reply.code(204).send();
   });
 
   app.get<IdParams>('/api/events/:id', async (request, reply) => {
-    const event = store.get(request.params.id);
+    const event = store.get(request.params.id, ownerOf(request));
     if (!event) return reply.code(404).send({ error: 'Event not found.' });
     return toDetail(event, settings);
   });
@@ -99,7 +138,7 @@ export function registerApi(app: FastifyInstance, context: ApiContext): void {
     '/api/events/:id/verify',
     { schema: signatureBodySchema },
     async (request, reply) => {
-      const event = store.get(request.params.id);
+      const event = store.get(request.params.id, ownerOf(request));
       if (!event) return reply.code(404).send({ error: 'Event not found.' });
       return verifySignature(event.headers, Buffer.from(event.bodyBase64, 'base64'), {
         provider: request.body.provider ?? settings.provider,
@@ -153,7 +192,7 @@ export function registerApi(app: FastifyInstance, context: ApiContext): void {
       },
     },
     async (request, reply) => {
-      const event = store.get(request.params.id);
+      const event = store.get(request.params.id, ownerOf(request));
       if (!event) return reply.code(404).send({ error: 'Event not found.' });
       const input = request.body;
 
@@ -200,12 +239,13 @@ export function registerApi(app: FastifyInstance, context: ApiContext): void {
         ...(await deliver(input.url, method, headers, body)),
       };
       await store.addReplay(event.id, replay);
-      broadcaster.send('updated', toSummary(event, settings));
+      broadcaster.send('updated', toSummary(event, settings), event.owner);
       return replay;
     },
   );
 
-  app.post('/api/sample', async (_request, reply) => {
+  app.post('/api/sample', async (request, reply) => {
+    const owner = ownerOf(request);
     const body = Buffer.from(
       JSON.stringify(
         {
@@ -226,9 +266,10 @@ export function registerApi(app: FastifyInstance, context: ApiContext): void {
     }
     const event: CapturedEvent = {
       id: randomUUID(),
+      ...(owner === undefined ? {} : { owner }),
       receivedAt: new Date().toISOString(),
       method: 'POST',
-      path: '/hook/sample',
+      path: `${hookBase(owner)}/sample`,
       query: [],
       headers,
       bodyBase64: body.toString('base64'),
@@ -239,11 +280,12 @@ export function registerApi(app: FastifyInstance, context: ApiContext): void {
     return reply.code(201).send({ id: event.id });
   });
 
-  app.get('/api/stream', (_request, reply) => {
-    if (broadcaster.size >= MAX_SSE_CLIENTS) {
+  app.get('/api/stream', (request, reply) => {
+    const owner = ownerOf(request);
+    if (!broadcaster.hasRoom(owner)) {
       return reply.code(503).send({ error: 'Too many live connections.' });
     }
     reply.hijack();
-    broadcaster.add(reply.raw);
+    broadcaster.add(reply.raw, owner);
   });
 }

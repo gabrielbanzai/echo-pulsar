@@ -10,7 +10,7 @@
       <stop offset="1" stop-color="#7C5CFF"/>
     </radialGradient>
   </defs>
-  <rect width="64" height="64" rx="14" fill="#060913"/>
+  <rect width="64" height="64" rx="14" fill="#141414"/>
   <g fill="none" stroke="url(#g)" stroke-linecap="round">
     <path d="M17 42a18 18 0 0 1 25-25M47 22a18 18 0 0 1-25 25" stroke-width="2.5"/>
     <path d="M9 37a24 24 0 0 1 28-28.5M55 27a24 24 0 0 1-28 28.5" stroke-width="1.75" opacity=".6"/>

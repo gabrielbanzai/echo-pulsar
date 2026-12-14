@@ -27,7 +27,7 @@ async function main(): Promise<void> {
   EchoPulsar v${VERSION}${config.demo ? '  [demo mode]' : ''}
 
   Dashboard   ${base}
-  Webhooks    ${base}/hook/<anything>
+  Webhooks    ${config.demo ? 'a personal address per visitor, shown in the dashboard' : `${base}/hook/<anything>`}
   Replay to   ${config.target}
   History     ${config.dataDir ?? 'in memory only'}
 `);

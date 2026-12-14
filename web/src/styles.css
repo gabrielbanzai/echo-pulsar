@@ -1,20 +1,25 @@
 @import 'tailwindcss';
 
-/* Deep Space Telemetry tokens: every color is a CSS custom property and a Tailwind utility. */
+/*
+ * Graphite telemetry: near-black greys, one step per layer, so that page, sidebar,
+ * cards and code wells never blend into each other.
+ */
 @theme static {
-  --color-void: #060913;
-  --color-surface: #0d1326;
-  --color-line: #1c2747;
-  --color-control: #5a6ea6;
+  --color-inset: #1a1a1a;
+  --color-void: #222222;
+  --color-sidebar: #2a2a2a;
+  --color-surface: #333333;
+  --color-raised: #3e3e3e;
+  --color-line: #4a4a4a;
+  --color-control: #808080;
   --color-signal: #00e5ff;
   --color-echo: #7c5cff;
-  /* Lighter violet for small text: #7c5cff alone falls below WCAG AA on surfaces. */
-  --color-echo-text: #a994ff;
-  --color-ok: #10b981;
-  --color-warn: #f59e0b;
-  --color-fail: #ff4d6d;
-  --color-ink: #e6edf7;
-  --color-muted: #8b9bb4;
+  --color-echo-text: #c0b0ff;
+  --color-ok: #34d399;
+  --color-warn: #fbbf24;
+  --color-fail: #ff8a9c;
+  --color-ink: #f4f4f5;
+  --color-muted: #b8b8bd;
 
   --font-display: 'Space Grotesk Variable', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
@@ -26,6 +31,10 @@
     color: var(--color-ink);
     font-family: var(--font-display);
     color-scheme: dark;
+  }
+
+  * {
+    scrollbar-color: var(--color-line) transparent;
   }
 
   :focus-visible {
@@ -41,27 +50,39 @@
 
 @layer components {
   .field {
-    @apply border-control bg-void text-ink placeholder:text-muted w-full rounded border px-2 py-1.5 font-mono text-xs;
+    @apply border-control bg-inset text-ink placeholder:text-muted w-full rounded-lg border px-3 py-2.5 text-sm;
   }
 
-  .button {
-    @apply border-control text-ink hover:border-signal hover:text-signal rounded border px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50;
+  .btn {
+    @apply bg-raised text-ink border-line inline-flex items-center justify-center gap-2 rounded-lg border px-3.5 py-2 text-sm font-medium transition hover:-translate-y-px hover:brightness-125 disabled:pointer-events-none disabled:opacity-40;
   }
 
-  .button-echo {
-    @apply bg-echo text-void hover:bg-echo-text rounded px-4 py-1.5 text-sm font-semibold transition-colors disabled:opacity-60;
+  .btn-primary {
+    @apply bg-signal text-inset inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition hover:-translate-y-px hover:shadow-[0_6px_24px_-6px_var(--color-signal)] disabled:opacity-50;
   }
 
-  .label {
-    @apply text-muted mb-1 block text-xs font-medium tracking-wider uppercase;
+  .btn-echo {
+    @apply bg-echo-text text-inset inline-flex items-center justify-center gap-2 rounded-lg px-6 py-3 text-base font-semibold transition hover:-translate-y-px hover:shadow-[0_8px_28px_-8px_var(--color-echo)] disabled:opacity-60;
   }
 
-  .panel {
-    @apply border-line bg-surface rounded-lg border p-4;
+  .btn-danger {
+    @apply text-fail border-line bg-raised inline-flex items-center justify-center gap-2 rounded-lg border px-3.5 py-2 text-sm font-medium transition hover:border-current disabled:pointer-events-none disabled:opacity-40;
   }
 
-  .code {
-    @apply border-line bg-void max-h-80 overflow-auto rounded border p-3 font-mono text-xs leading-5 break-all whitespace-pre-wrap;
+  .card {
+    @apply bg-surface border-line rounded-2xl border p-5 shadow-[0_10px_30px_-18px_black];
+  }
+
+  .well {
+    @apply bg-inset border-line overflow-auto rounded-xl border p-4 font-mono text-[13px] leading-6;
+  }
+
+  .eyebrow {
+    @apply text-muted text-xs font-semibold tracking-wider uppercase;
+  }
+
+  .chip {
+    @apply border-line bg-raised inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium;
   }
 }
 
@@ -70,27 +91,48 @@
   position: relative;
 }
 
-.ping::after {
+.ping::after,
+.radar::before,
+.radar::after {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: 9999px;
   border: 1px solid currentColor;
-  animation: ping-ring 900ms ease-out 1 both;
   pointer-events: none;
+}
+
+.ping::after {
+  animation: ping-ring 900ms ease-out 2 both;
+}
+
+/* Idle radar behind the empty state. */
+.radar {
+  position: relative;
+}
+
+.radar::before,
+.radar::after {
+  animation: radar-ring 3s ease-out infinite;
+}
+
+.radar::after {
+  animation-delay: 1.5s;
 }
 
 .fresh {
   position: relative;
+  overflow: hidden;
+  animation: slide-in 320ms ease-out both;
 }
 
 .fresh::before {
   content: '';
   position: absolute;
   inset: 0 auto 0 0;
-  width: 40%;
-  background: linear-gradient(90deg, rgb(0 229 255 / 0.28), transparent);
-  border-left: 2px solid var(--color-signal);
+  width: 55%;
+  background: linear-gradient(90deg, rgb(0 229 255 / 0.3), transparent);
+  border-left: 3px solid var(--color-signal);
   animation: fade-out 900ms ease-out 1 both;
   pointer-events: none;
 }
@@ -101,7 +143,18 @@
     opacity: 1;
   }
   to {
-    transform: scale(5);
+    transform: scale(4);
+    opacity: 0;
+  }
+}
+
+@keyframes radar-ring {
+  from {
+    transform: scale(0.7);
+    opacity: 0.7;
+  }
+  to {
+    transform: scale(2.2);
     opacity: 0;
   }
 }
@@ -115,19 +168,27 @@
   }
 }
 
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+
 /* Replay beam: a pulse of light travels to the destination while the request is in flight. */
 .beam {
   position: relative;
-  height: 2px;
+  height: 4px;
   flex: 1;
   overflow: hidden;
-  background: var(--color-line);
+  border-radius: 9999px;
+  background: var(--color-raised);
 }
 
 .beam-pulse {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, transparent 55%, var(--color-signal) 80%, var(--color-echo));
+  background: linear-gradient(90deg, transparent 45%, var(--color-signal) 80%, var(--color-echo));
   transform: translateX(-100%);
   animation: beam-travel 700ms cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
@@ -139,13 +200,23 @@
 }
 
 .reveal {
-  animation: reveal 320ms ease-out 1 both;
+  animation: reveal 300ms ease-out both;
 }
 
 @keyframes reveal {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(10px);
+  }
+}
+
+.drawer {
+  animation: drawer-in 260ms ease-out both;
+}
+
+@keyframes drawer-in {
+  from {
+    transform: translateX(100%);
   }
 }
 
@@ -188,6 +259,8 @@
 
   /* Without motion these are decorative leftovers, so they are not drawn at all. */
   .ping::after,
+  .radar::before,
+  .radar::after,
   .fresh::before,
   .seal-alarm {
     display: none;
