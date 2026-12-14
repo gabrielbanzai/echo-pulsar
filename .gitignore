@@ -5,6 +5,9 @@ coverage/
 *.log
 *.tgz
 
+# Personal notes that stay on this machine
+*.local.md
+
 # Captured webhooks and local secrets must never be committed
 .echo-pulsar/
 .env
