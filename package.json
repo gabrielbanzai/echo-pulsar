@@ -1,0 +1,68 @@
+{
+  "name": "echo-pulsar",
+  "version": "0.1.0",
+  "description": "Local tool to capture, inspect, verify (HMAC) and replay webhooks during development.",
+  "keywords": [
+    "webhook",
+    "hmac",
+    "replay",
+    "developer-tools",
+    "sse",
+    "debugging"
+  ],
+  "license": "MIT",
+  "author": "gabrielbanzai",
+  "homepage": "https://github.com/gabrielbanzai/echo-pulsar#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/gabrielbanzai/echo-pulsar.git"
+  },
+  "bugs": {
+    "url": "https://github.com/gabrielbanzai/echo-pulsar/issues"
+  },
+  "type": "module",
+  "bin": {
+    "echo-pulsar": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "assets"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "tsx watch cli/src/index.ts --target http://localhost:3000/webhook",
+    "dev:web": "pnpm --filter @echo-pulsar/web dev",
+    "build": "pnpm build:web && pnpm build:server",
+    "build:web": "pnpm --filter @echo-pulsar/web build",
+    "build:server": "tsup",
+    "start": "node dist/cli.js",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc -p tsconfig.json && pnpm --filter @echo-pulsar/web typecheck",
+    "test": "vitest run",
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "prepublishOnly": "pnpm check",
+    "prepare": "node scripts/install-hooks.mjs"
+  },
+  "dependencies": {
+    "@fastify/static": "^11.0.0",
+    "fastify": "^5.12.9"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.8",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "lefthook": "^2.3.2",
+    "tsup": "^9.0.0",
+    "tsx": "^4.23.16",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
+  },
+  "packageManager": "pnpm@12.29.0"
+}

@@ -1,0 +1,199 @@
+@import 'tailwindcss';
+
+/* Deep Space Telemetry tokens: every color is a CSS custom property and a Tailwind utility. */
+@theme static {
+  --color-void: #060913;
+  --color-surface: #0d1326;
+  --color-line: #1c2747;
+  --color-control: #5a6ea6;
+  --color-signal: #00e5ff;
+  --color-echo: #7c5cff;
+  /* Lighter violet for small text: #7c5cff alone falls below WCAG AA on surfaces. */
+  --color-echo-text: #a994ff;
+  --color-ok: #10b981;
+  --color-warn: #f59e0b;
+  --color-fail: #ff4d6d;
+  --color-ink: #e6edf7;
+  --color-muted: #8b9bb4;
+
+  --font-display: 'Space Grotesk Variable', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    background: var(--color-void);
+    color: var(--color-ink);
+    font-family: var(--font-display);
+    color-scheme: dark;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-signal);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  select {
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  .field {
+    @apply border-control bg-void text-ink placeholder:text-muted w-full rounded border px-2 py-1.5 font-mono text-xs;
+  }
+
+  .button {
+    @apply border-control text-ink hover:border-signal hover:text-signal rounded border px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50;
+  }
+
+  .button-echo {
+    @apply bg-echo text-void hover:bg-echo-text rounded px-4 py-1.5 text-sm font-semibold transition-colors disabled:opacity-60;
+  }
+
+  .label {
+    @apply text-muted mb-1 block text-xs font-medium tracking-wider uppercase;
+  }
+
+  .panel {
+    @apply border-line bg-surface rounded-lg border p-4;
+  }
+
+  .code {
+    @apply border-line bg-void max-h-80 overflow-auto rounded border p-3 font-mono text-xs leading-5 break-all whitespace-pre-wrap;
+  }
+}
+
+/* Sonar ping: a freshly captured webhook rings out from its status dot. */
+.ping {
+  position: relative;
+}
+
+.ping::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 1px solid currentColor;
+  animation: ping-ring 900ms ease-out 1 both;
+  pointer-events: none;
+}
+
+.fresh {
+  position: relative;
+}
+
+.fresh::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  background: linear-gradient(90deg, rgb(0 229 255 / 0.28), transparent);
+  border-left: 2px solid var(--color-signal);
+  animation: fade-out 900ms ease-out 1 both;
+  pointer-events: none;
+}
+
+@keyframes ping-ring {
+  from {
+    transform: scale(1);
+    opacity: 1;
+  }
+  to {
+    transform: scale(5);
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* Replay beam: a pulse of light travels to the destination while the request is in flight. */
+.beam {
+  position: relative;
+  height: 2px;
+  flex: 1;
+  overflow: hidden;
+  background: var(--color-line);
+}
+
+.beam-pulse {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 55%, var(--color-signal) 80%, var(--color-echo));
+  transform: translateX(-100%);
+  animation: beam-travel 700ms cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes beam-travel {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.reveal {
+  animation: reveal 320ms ease-out 1 both;
+}
+
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* HMAC seal: soft halo when valid, short pulse when verification fails. */
+.seal-halo {
+  transform-origin: center;
+  animation: halo 2.4s ease-in-out infinite;
+}
+
+.seal-alarm {
+  transform-origin: center;
+  animation: alarm 450ms ease-out 2 both;
+}
+
+@keyframes halo {
+  50% {
+    transform: scale(1.12);
+    opacity: 0.35;
+  }
+}
+
+@keyframes alarm {
+  from {
+    transform: scale(0.8);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  /* Without motion these are decorative leftovers, so they are not drawn at all. */
+  .ping::after,
+  .fresh::before,
+  .seal-alarm {
+    display: none;
+  }
+
+  .beam-pulse {
+    transform: none;
+  }
+}

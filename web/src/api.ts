@@ -1,0 +1,42 @@
+import type {
+  EventDetail,
+  EventSummary,
+  ProviderSetting,
+  ReplayInput,
+  ReplayRecord,
+  SettingsView,
+  VerifyResult,
+} from '../../shared/types';
+
+async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const response = await fetch(url, {
+    method,
+    headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await response.text();
+  const payload = text ? (JSON.parse(text) as unknown) : null;
+  if (!response.ok) {
+    const failure = payload as { error?: string; message?: string } | null;
+    throw new Error(failure?.message ?? failure?.error ?? `Request failed with status ${response.status}.`);
+  }
+  return payload as T;
+}
+
+export interface SignatureInput {
+  provider?: ProviderSetting;
+  header?: string;
+  secret?: string;
+}
+
+export const api = {
+  settings: () => request<SettingsView>('GET', '/api/settings'),
+  saveSettings: (input: SignatureInput) => request<SettingsView>('PUT', '/api/settings', input),
+  events: async (search: string) =>
+    (await request<{ events: EventSummary[] }>('GET', `/api/events?q=${encodeURIComponent(search)}`)).events,
+  event: (id: string) => request<EventDetail>('GET', `/api/events/${id}`),
+  clear: () => request<null>('DELETE', '/api/events'),
+  verify: (id: string, input: SignatureInput) => request<VerifyResult>('POST', `/api/events/${id}/verify`, input),
+  replay: (id: string, input: ReplayInput) => request<ReplayRecord>('POST', `/api/events/${id}/replay`, input),
+  sample: () => request<{ id: string }>('POST', '/api/sample'),
+};

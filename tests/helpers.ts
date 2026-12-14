@@ -1,0 +1,90 @@
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import type { AppConfig } from '../server/src/config.js';
+import { buildApp } from '../server/src/app.js';
+import type { EventDetail, EventSummary, Pair } from '../shared/types.js';
+
+export interface Reply {
+  status: number;
+  body: string;
+}
+
+/** Raw client: unlike fetch it can set Host and Origin and send a body with any method. */
+export function send(
+  url: string,
+  options: { method?: string; headers?: http.OutgoingHttpHeaders; body?: Buffer | string } = {},
+): Promise<Reply> {
+  const body = Buffer.from(options.body ?? '');
+  return new Promise((resolve, reject) => {
+    const request = http.request(
+      url,
+      {
+        method: options.method ?? 'GET',
+        headers: { 'content-length': body.length, ...options.headers },
+      },
+      (response) => {
+        const chunks: Buffer[] = [];
+        response.on('data', (chunk: Buffer) => chunks.push(chunk));
+        response.on('end', () =>
+          resolve({ status: response.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') }),
+        );
+      },
+    );
+    request.on('error', reject);
+    request.end(body);
+  });
+}
+
+export async function startApp(overrides: Partial<AppConfig> = {}) {
+  const app = await buildApp({ dataDir: null, ...overrides });
+  await app.listen({ port: 0, host: '127.0.0.1' });
+  const base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
+  const api = async <T>(path: string, method = 'GET', body?: unknown) => {
+    const reply = await send(`${base}${path}`, {
+      method,
+      headers: body === undefined ? {} : { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: reply.status, json: (reply.body ? JSON.parse(reply.body) : null) as T };
+  };
+  return {
+    app,
+    base,
+    api,
+    events: async () => (await api<{ events: EventSummary[] }>('/api/events')).json.events,
+    event: async (id: string) => (await api<EventDetail>(`/api/events/${id}`)).json,
+    close: () => app.close(),
+  };
+}
+
+export interface Received {
+  method: string;
+  url: string;
+  headers: Pair[];
+  body: Buffer;
+}
+
+/** A destination that records what it got and answers as instructed by the test. */
+export async function startTarget(respond: (response: http.ServerResponse) => void) {
+  const received: Received[] = [];
+  const server = http.createServer((request, response) => {
+    const chunks: Buffer[] = [];
+    request.on('data', (chunk: Buffer) => chunks.push(chunk));
+    request.on('end', () => {
+      const headers: Pair[] = [];
+      for (let i = 0; i < request.rawHeaders.length; i += 2) {
+        headers.push([request.rawHeaders[i]!, request.rawHeaders[i + 1]!]);
+      }
+      received.push({ method: request.method!, url: request.url!, headers, body: Buffer.concat(chunks) });
+      respond(response);
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/webhook`;
+  const close = () =>
+    new Promise<void>((resolve) => {
+      server.closeAllConnections();
+      server.close(() => resolve());
+    });
+  return { url, received, close };
+}

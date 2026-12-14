@@ -1,0 +1,19 @@
+commit-msg:
+  commands:
+    commitlint:
+      run: pnpm exec commitlint --edit {1}
+
+pre-commit:
+  parallel: true
+  commands:
+    lint:
+      glob: '*.{js,mjs,ts,tsx}'
+      run: pnpm exec eslint --max-warnings 0 {staged_files}
+    typecheck:
+      glob: '*.{ts,tsx,json}'
+      run: pnpm typecheck
+
+pre-push:
+  commands:
+    test:
+      run: pnpm test

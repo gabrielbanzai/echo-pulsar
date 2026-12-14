@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+*.log
+*.tgz
+
+# Captured webhooks and local secrets must never be committed
+.echo-pulsar/
+.env
+.env.*
