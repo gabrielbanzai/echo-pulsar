@@ -29,6 +29,20 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t echo-pulsar .
+      - name: Start the container and check the dashboard and receiver
+        run: |
+          docker run -d --name pulsar -p 3156:3156 echo-pulsar
+          curl --fail --silent --retry 20 --retry-delay 1 --retry-all-errors http://localhost:3156/ | grep -q '<title>EchoPulsar'
+          curl --fail --silent -X POST http://localhost:3156/hook/smoke -d '{}'
+          curl --fail --silent http://localhost:3156/api/settings | grep -q '"demo":true'
+      - if: failure()
+        run: docker logs pulsar
+
   commits:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest

@@ -236,6 +236,19 @@ On a hosting service, use `npx pnpm@12 install && npx pnpm@12 build` as the buil
 
 Try it locally at **http://localhost:8080**: click **Send test event**, open it and press **Replay**.
 
+### Docker and Dokploy
+
+The repository includes a `Dockerfile` that runs the demo mode on port `3156`:
+
+```bash
+docker build -t echo-pulsar .
+docker run --rm -p 3156:3156 echo-pulsar
+```
+
+On [Dokploy](https://dokploy.com/), create an **Application**, point it to this repository (branch
+`main`), choose the **Dockerfile** build type, deploy, and add a domain with container port `3156`
+and HTTPS enabled.
+
 In demo mode:
 
 - Replay goes only to the built-in `/demo-target`, so the instance cannot be used to reach other hosts.
