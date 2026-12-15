@@ -24,6 +24,8 @@ export interface AppConfig {
   replayTimeoutMs: number;
   /** Extra Host names allowed to reach the dashboard and API. */
   allowedHosts: string[];
+  /** Public origin used in link-preview tags; when null it is derived from the request. */
+  publicUrl: string | null;
   /** Directory with the built web UI; null serves the API only. */
   webDir: string | null;
 }
@@ -49,6 +51,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   maxStoreBytes: 100 * 1024 * 1024,
   replayTimeoutMs: 15_000,
   allowedHosts: [],
+  publicUrl: null,
   webDir: null,
 };
 

@@ -4,11 +4,77 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#1a1a1a" />
+
+    <title>EchoPulsar — Capture, verify and replay webhooks</title>
+    <meta
+      name="description"
+      content="Capture, inspect, verify HMAC signatures and replay webhooks on your own machine. Open source, free, and built for developers."
+    />
+    <meta
+      name="keywords"
+      content="webhook, webhook tester, webhook debugger, HMAC, signature verification, replay webhooks, Stripe, GitHub, Slack, Shopify, developer tools"
+    />
+    <meta name="author" content="gabrielbanzai" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <link rel="canonical" href="__ORIGIN__/" />
+
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>EchoPulsar</title>
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="EchoPulsar" />
+    <meta property="og:title" content="EchoPulsar — Capture, verify and replay webhooks" />
+    <meta
+      property="og:description"
+      content="Inspect every request, check HMAC signatures and replay webhooks on your own machine."
+    />
+    <meta property="og:url" content="__ORIGIN__/" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="pt_BR" />
+    <meta property="og:image" content="__ORIGIN__/og-image.png" />
+    <meta property="og:image:secure_url" content="__ORIGIN__/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="EchoPulsar dashboard showing verified webhooks and a replay diff"
+    />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="EchoPulsar — Capture, verify and replay webhooks" />
+    <meta
+      name="twitter:description"
+      content="Inspect every request, check HMAC signatures and replay webhooks on your own machine."
+    />
+    <meta name="twitter:image" content="__ORIGIN__/og-image.png" />
+    <meta
+      name="twitter:image:alt"
+      content="EchoPulsar dashboard showing verified webhooks and a replay diff"
+    />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "EchoPulsar",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Windows, macOS, Linux",
+        "description": "Capture, inspect, verify HMAC signatures and replay webhooks on your own machine.",
+        "url": "__ORIGIN__/",
+        "image": "__ORIGIN__/og-image.png",
+        "license": "https://opensource.org/licenses/MIT",
+        "author": { "@type": "Person", "name": "gabrielbanzai" },
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>EchoPulsar needs JavaScript to show the webhook dashboard.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -24,6 +24,9 @@ Options
       --allowed-host <name> Extra Host name allowed to open the dashboard (repeatable)
       --demo                Public demo mode: in memory, replay only to /demo-target
   -h, --help                Show this help
+
+Environment
+  ECHO_PULSAR_PUBLIC_URL    Public https address used in link previews (e.g. https://echopulsar.example.com)
   -v, --version             Show the version
 `;
 
@@ -81,6 +84,7 @@ export function parseCli(argv: string[], env: NodeJS.ProcessEnv = {}): CliComman
   if (values['max-body']) config.maxBodyBytes = positiveInteger('max-body', values['max-body'], 100) * 1024 * 1024;
   if (values['allowed-host']) config.allowedHosts = values['allowed-host'];
   if (values.demo) config.demo = true;
+  if (env.ECHO_PULSAR_PUBLIC_URL) config.publicUrl = env.ECHO_PULSAR_PUBLIC_URL;
 
   return { action: 'start', config };
 }
