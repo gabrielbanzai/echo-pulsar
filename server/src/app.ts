@@ -1,7 +1,8 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import http from 'node:http';
 import fastifyStatic from '@fastify/static';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import type { CapturedEvent } from '../../shared/types.js';
 import { registerApi } from './api.js';
 import { Broadcaster } from './broadcaster.js';
@@ -13,6 +14,19 @@ import { clientAddress, RateLimiter } from './rate-limit.js';
 import { registerSecurity } from './security.js';
 import { RuleBook, type Rules } from './rules.js';
 import { EventStore } from './store.js';
+
+/** Origin used for canonical and preview URLs: the configured one, else the one the visitor used. */
+export function publicOrigin(request: FastifyRequest, configured: string | null): string {
+  const forwarded = request.headers['x-forwarded-proto'];
+  const proto = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(',')[0]?.trim();
+  const candidate = configured ?? `${proto === 'https' ? 'https' : 'http'}://${request.headers.host ?? 'localhost'}`;
+  try {
+    const url = new URL(candidate);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.origin : 'http://localhost';
+  } catch {
+    return 'http://localhost';
+  }
+}
 
 export async function buildApp(overrides: Partial<AppConfig> = {}): Promise<FastifyInstance> {
   const config = resolveConfig(overrides);
@@ -67,7 +81,30 @@ export async function buildApp(overrides: Partial<AppConfig> = {}): Promise<Fast
   registerApi(app, { config, store, rules, tickets, broadcaster, limiter });
   if (config.demo) await registerDemoTarget(app, tickets, rules.defaults.signature);
   if (config.webDir && existsSync(config.webDir)) {
-    await app.register(fastifyStatic, { root: config.webDir });
+    await app.register(fastifyStatic, { root: config.webDir, index: false });
+    // Link previews need absolute URLs, so the page is rendered with this server's own origin.
+    const template = readFileSync(join(config.webDir, 'index.html'), 'utf8');
+    const page = (request: FastifyRequest, reply: FastifyReply) =>
+      reply
+        .type('text/html; charset=utf-8')
+        .header('cache-control', 'public, max-age=300')
+        .send(template.replaceAll('__ORIGIN__', publicOrigin(request, config.publicUrl)));
+    app.get('/', page);
+    app.get('/index.html', page);
+    app.get('/robots.txt', (request, reply) =>
+      reply
+        .type('text/plain; charset=utf-8')
+        .send(
+          `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /hook/\nDisallow: /demo-target\n\nSitemap: ${publicOrigin(request, config.publicUrl)}/sitemap.xml\n`,
+        ),
+    );
+    app.get('/sitemap.xml', (request, reply) =>
+      reply
+        .type('application/xml; charset=utf-8')
+        .send(
+          `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${publicOrigin(request, config.publicUrl)}/</loc></url>\n</urlset>\n`,
+        ),
+    );
   }
 
   return app;
