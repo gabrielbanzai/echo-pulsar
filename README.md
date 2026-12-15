@@ -34,6 +34,7 @@
 - [Command-line options](#command-line-options)
 - [Demo mode (public hosting)](#demo-mode-public-hosting)
 - [Security](#security)
+- [Privacy and terms](#privacy-and-terms)
 - [HTTP API](#http-api)
 - [Troubleshooting](#troubleshooting)
 - [Architecture](#architecture)
@@ -290,6 +291,16 @@ In demo mode:
 - The secret is the public value `echo-pulsar-demo-secret` unless you set another.
 
 **A demo is for trying things out. Never send real data to it.**
+
+## Privacy and terms
+
+EchoPulsar has no accounts, no telemetry and no analytics, and it sends nothing to its authors. Locally it keeps the
+webhooks you capture (and your replays) on your own machine, in memory and in `.echo-pulsar/` unless you use `--no-persist`.
+The full list of what is stored, where, for how long, your rights under Brazil's LGPD, and the terms of use
+(including what is prohibited and the limits of liability) are on the product pages:
+
+- [Privacy and data protection (LGPD)](https://mludev.com.br/tools/echo-pulsar/privacy)
+- [Terms of use](https://mludev.com.br/tools/echo-pulsar/terms)
 
 ## Security
 
